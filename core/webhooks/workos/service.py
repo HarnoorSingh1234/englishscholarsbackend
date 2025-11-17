@@ -312,12 +312,15 @@ def _map_user_fields(payload: schemas.WorkOSUserData) -> Dict[str, Any]:
 
 def _map_workos_role_to_internal(workos_role: Optional[str]) -> UserRole:
     """Map WorkOS role slug to internal UserRole enum."""
-    
+    # Support both the org-specific slugs we use and legacy 'member' slug
     role_mapping = {
         "admin": UserRole.admin,
-        "teacher": UserRole.teacher,
-        "student": UserRole.student,
-        "member": UserRole.user,
+        "org-teacher": UserRole.teacher,
+        "org-student": UserRole.student,
+        "org-user": UserRole.user,
+        "teacher": UserRole.teacher,  # fallback
+        "student": UserRole.student,  # fallback
+        "member": UserRole.user,      # legacy fallback
         None: UserRole.user,
     }
     return role_mapping.get(workos_role, UserRole.user)

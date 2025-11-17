@@ -27,10 +27,11 @@ except Exception as e:
 
 
 # Map our UserRole enum to WorkOS role slugs
+# Use org-specific slugs so WorkOS emits the correct membership role values
 ROLE_SLUG_MAPPING = {
-    UserRole.user: "member",
-    UserRole.student: "member",
-    UserRole.teacher: "member",
+    UserRole.user: "org-user",
+    UserRole.student: "org-student",
+    UserRole.teacher: "org-teacher",
     UserRole.admin: "admin",
 }
 

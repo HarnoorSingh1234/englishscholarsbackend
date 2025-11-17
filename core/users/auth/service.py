@@ -78,7 +78,6 @@ async def create_user_with_password(
             email=workos_email or email,
             display_name=username,
             role="user",
-            is_active=True,
         )
         db.add(db_user)
         await db.commit()
@@ -219,7 +218,9 @@ async def _resolve_authenticated_user(
             detail="Invalid credentials",
         )
 
-    if not user.is_active:
+    # Some deployments may not have an `is_active` column on the User model yet.
+    # Treat a missing attribute as active by default to avoid crashing.
+    if getattr(user, "is_active", True) is False:
         logger.warning("Authentication blocked for inactive user=%s", user.workos_id)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

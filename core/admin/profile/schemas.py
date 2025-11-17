@@ -14,6 +14,19 @@ class UpdateRoleRequest(BaseModel):
     role: UserRole
 
 
+class PromoteRequest(BaseModel):
+    """Request schema to promote a user by email to a role."""
+    email: str
+    role: UserRole
+
+
+class PromoteResponse(BaseModel):
+    """Minimal response for promote-by-email endpoint."""
+    success: bool
+    message: str
+    workos_synced: bool
+
+
 class UpdateRoleResponse(BaseModel):
     """Response schema for role update"""
     success: bool

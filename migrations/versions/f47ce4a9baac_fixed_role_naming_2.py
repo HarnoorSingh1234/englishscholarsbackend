@@ -19,8 +19,16 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    pass
+    # Update the userrole enum to use lowercase values
+    op.execute("ALTER TYPE userrole RENAME TO userrole_old")
+    op.execute("CREATE TYPE userrole AS ENUM ('user', 'student', 'teacher', 'admin')")
+    op.execute("ALTER TABLE users ALTER COLUMN role TYPE userrole USING role::text::userrole")
+    op.execute("DROP TYPE userrole_old")
 
 
 def downgrade() -> None:
-    pass
+    # Revert back to uppercase values
+    op.execute("ALTER TYPE userrole RENAME TO userrole_old")
+    op.execute("CREATE TYPE userrole AS ENUM ('USER', 'STUDENT', 'TEACHER', 'ADMIN')")
+    op.execute("ALTER TABLE users ALTER COLUMN role TYPE userrole USING role::text::userrole")
+    op.execute("DROP TYPE userrole_old")

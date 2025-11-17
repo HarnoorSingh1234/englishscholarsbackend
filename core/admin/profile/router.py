@@ -4,6 +4,8 @@ import logging
 
 from core.admin.profile import schemas, service
 from core.users.profile import helpers
+from core.users.profile import service as service_user
+from utils.workos_sync import sync_role_to_workos
 from database import get_db
 from dependencies.auth import get_current_user
 from dependencies.rbac import require_permission
@@ -113,5 +115,59 @@ async def update_user_role(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to update user role",
+        ) from exc
+
+
+@router.post(
+    "/promote",
+    response_model=schemas.PromoteResponse,
+    dependencies=[
+        Depends(get_current_user),
+        Depends(require_permission("users/admin", "write")),
+    ],
+)
+async def promote_user_by_email(
+    request: schemas.PromoteRequest,
+    db: AsyncSession = Depends(get_db),
+) -> schemas.PromoteResponse:
+    """Promote a user identified by email to a desired role (admin/teacher/student).
+
+    Returns a minimal success response; does not attempt to lazily-load related objects.
+    """
+    try:
+        user = await service_user.get_user_by_email(db, request.email)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"User with email {request.email} not found",
+            )
+
+        if not user.workos_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Target user does not have a WorkOS ID and cannot be promoted via WorkOS",
+            )
+
+        # Trigger the role change in WorkOS only and rely on the WorkOS webhook
+        # to perform the authoritative database update when the membership event arrives.
+        workos_synced = await sync_role_to_workos(user.workos_id, request.role)
+
+        if workos_synced:
+            message = f"Promotion requested: WorkOS membership updated to {request.role.value}. Database will be updated by webhook."
+        else:
+            message = f"Failed to update role in WorkOS for user {request.email}"
+
+        return schemas.PromoteResponse(
+            success=True,
+            message=message,
+            workos_synced=workos_synced,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Failed to promote user by email: %s", request.email)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to promote user",
         ) from exc
 

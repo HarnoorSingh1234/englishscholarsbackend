@@ -19,8 +19,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 sentry_sdk.init(
-    dsn="https://17f55def21f7af1e101cdbcd842c1d6f@o4510211785490432.ingest.us.sentry.io/4510211786407936",
-    send_default_pii=True,
+    dsn="https://b2bbd77d44d17ce3d518597772cafe94@o4510381350387712.ingest.us.sentry.io/4510381351632896",
     enable_logs=True,
     traces_sample_rate=1.0,
     profile_session_sample_rate=1.0,
