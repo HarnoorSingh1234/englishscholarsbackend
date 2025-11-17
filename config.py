@@ -1,99 +1,50 @@
+import logging
 import os
+from functools import lru_cache
+from typing import Optional
+
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
-from models import Base, UserProfile
-from supabase import create_client, Client
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 
-AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY")
-SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-DATABASE_URL = os.getenv("DATABASE_URL")
-SUPABASE_STORAGE_BUCKET = os.getenv("SUPABASE_STORAGE_BUCKET")
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
-JWT_ALGORITHM = "HS256"
-JWT_ACCESS_TOKEN_EXPIRE_MINUTES = 30
-JWT_REFRESH_TOKEN_EXPIRE_DAYS = 7
+
+class Settings:
+    def __init__(self) -> None:
+        logger.info("Loading application settings from environment")
+        self.database_url = self._get_env("DATABASE_URL")
+        self.workos_api_key = self._get_env("WORKOS_API_KEY")
+        self.workos_client_id = self._get_env("WORKOS_CLIENT_ID")
+        self.workos_organization_id = self._get_env("WORKOS_ORGANIZATION_ID")
+        self.jwt_secret_key = self._get_env("JWT_SECRET_KEY")
+        self.jwt_algorithm = os.getenv("JWT_ALGORITHM", "HS256")
+        self.jwt_access_token_expires_seconds = int(
+            os.getenv("JWT_ACCESS_TOKEN_EXPIRES_SECONDS", "3600")
+        )
+        self.aws_region = (
+            os.getenv("APP_AWS_REGION") or os.getenv("AWS_REGION") or "ap-south-1"
+        )
+        self.aws_access_key_id: Optional[str] = os.getenv("AWS_ACCESS_KEY_ID")
+        self.aws_secret_access_key: Optional[str] = os.getenv("AWS_SECRET_ACCESS_KEY")
+        self.s3_bucket_name = self._get_env("S3_BUCKET_NAME")
+        self.cloudfront_domain = self._get_env("CLOUDFRONT_DOMAIN")
+        self.presigned_url_expires_seconds = int(
+            os.getenv("PRESIGNED_URL_EXPIRES_SECONDS", "900")
+        )
+        self.environment = os.getenv("ENVIRONMENT", "dev")
+        self.workos_webhook_secret = self._get_env("WORKOS_WEBHOOK_SECRET")
+
+    @staticmethod
+    def _get_env(key: str) -> str:
+        value = os.getenv(key)
+        if value is None or value == "":
+            logger.warning("Environment variable %s is not set", key)
+            return ""
+        return value
 
 
-_supabase_client = None
-_supabase_admin_client = None
-
-def get_supabase_client() -> Client:
-    global _supabase_client
-    if _supabase_client is None:
-        if not SUPABASE_URL or not SUPABASE_ANON_KEY:
-            raise ValueError("SUPABASE_URL and SUPABASE_ANON_KEY must be set in environment variables")
-        
-        _supabase_client = create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
-    
-    return _supabase_client
-
-def get_supabase_admin_client() -> Client:
-    global _supabase_admin_client
-    if _supabase_admin_client is None:
-        if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
-            raise ValueError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set in environment variables")
-        
-        _supabase_admin_client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-    
-    return _supabase_admin_client
-
-def get_supabase_storage():
-    """Get Supabase storage client for file operations"""
-    client = get_supabase_admin_client()
-    return client.storage
-
-if DATABASE_URL:
-    sync_engine = create_engine(DATABASE_URL.replace("postgresql+asyncpg://", "postgresql://"))
-    
-    asyncpg_url = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://")
-    
-    if "?" in asyncpg_url:
-        base_url = asyncpg_url.split("?")[0]
-    else:
-        base_url = asyncpg_url
-    
-    asyncpg_url = f"{base_url}?prepared_statement_cache_size=0"
-    
-    async_engine = create_async_engine(
-        asyncpg_url,
-        echo=False,
-        pool_pre_ping=False, 
-        pool_size=5,
-        max_overflow=0
-    )
-
-    AsyncSessionLocal = sessionmaker(
-        bind=async_engine,
-        class_=AsyncSession,
-        expire_on_commit=False
-    )
-else:
-    sync_engine = None
-    async_engine = None
-    AsyncSessionLocal = None
-
-async def get_db():
-    if AsyncSessionLocal is None:
-        raise Exception("Database not configured")
-    async with AsyncSessionLocal() as session:
-        yield session
-
-async def init_db():
-    if async_engine is None:
-        raise Exception("Database not configured")
-    async with async_engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-def get_sync_engine():
-    if sync_engine is None:
-        raise Exception("Database not configured")
-    return sync_engine
-
-ENVIRONMENT = os.getenv("ENVIRONMENT", "dev")
-DEBUG = ENVIRONMENT == "dev"
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

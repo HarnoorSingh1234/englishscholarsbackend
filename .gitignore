@@ -6,6 +6,8 @@
 .env.production.local
 
 # Byte-compiled / optimized / DLL files
+__pycache__/
+__pycache__/<*.pyc>
 _pycache_/
 *.py[cod]
 *$py.class
@@ -151,9 +153,6 @@ dmypy.json
 ehthumbs.db
 Thumbs.db
 
-# Alembic
-alembic.ini
-
 # AWS Lambda deployment
 lambda_deployment.zip
 
@@ -173,8 +172,6 @@ uploads/
 .aws-sam/
 samconfig.toml
 template.yaml
-Dockerfile
-lambda_function.py
 .dockerignore
 
 # AWS credentials and config
@@ -187,3 +184,8 @@ lambda_function.py
 *.tfstate.*
 terraform.tfvars
 .terraform/
+
+google_sheets.json
+credentials/
+
+.ruff_cache/

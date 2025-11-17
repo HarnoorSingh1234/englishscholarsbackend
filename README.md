@@ -1,192 +1,247 @@
-# FastAPI + Supabase Auth Boilerplate
+# EnglishScholars Backend
 
-A complete FastAPI backend boilerplate with Supabase authentication, PostgreSQL database, and AWS Lambda deployment support.
+Complete FastAPI backend with WorkOS authentication, AWS Lambda deployment, and S3 storage.
 
 ## 🚀 Features
 
-- **Authentication**: Complete auth system using Supabase Auth
-  - User registration, login, logout
-  - JWT token-based authentication
-  - Password reset functionality
-  - Email verification
-- **User Management**: Comprehensive user profile management
-  - Profile information (username, bio, custom settings)
-  - Profile image upload/management via Supabase Storage
-  - Public profile viewing
-  - User search functionality
+- **Authentication**: WorkOS password authentication (no email verification for free tier)
+  - User login with email/password
+  - JWT token-based authorization
+  - Strong password requirements
+  - WorkOS webhook integration for user synchronization
+- **User Management**: Comprehensive user profile system
+  - Profile information (role-based access control)
+  - Profile image upload via S3 presigned URLs
+  - CloudFront CDN for image delivery
 - **Database**: PostgreSQL with SQLAlchemy ORM and Alembic migrations
-- **Storage**: Supabase Storage integration for file uploads
-- **Deployment**: AWS Lambda ready with SAM template
+- **Storage**: AWS S3 + CloudFront for file storage and delivery
+- **Deployment**: AWS Lambda ready with Mangum adapter
 - **Development**: Local development with hot reload
 
 ## 📋 Prerequisites
 
-- Python 3.11+
-- PostgreSQL database (or use Supabase's built-in database)
-- Supabase account
-- AWS CLI (for deployment)
-- SAM CLI (for AWS deployment)
+- Python 3.11
+- PostgreSQL 14+ (local installation)
+- WorkOS account (free tier - 1M MAU)
+- AWS account (S3 + CloudFront)
+- AWS CLI (for S3 setup and deployment)
 
 ## 🛠️ Setup Instructions
 
-### 1. Clone and Initial Configuration
+### 1. Install Python Dependencies
 
-```bash
-git clone https://github.com/ashboi005/fastapi-supabase-boilerplate
-cd fastapi-supabase-boilerplate
-```
+```powershell
+# Create virtual environment
+python -m venv venv
 
-**Important: Configure SAM deployment file**
+# Activate virtual environment
+venv\Scripts\activate
 
-After cloning, you'll need to set up your SAM configuration:
-
-1. **Rename samconfig.txt to samconfig.toml**:
-   ```powershell
-   Rename-Item samconfig.txt samconfig.toml
-   ```
-
-2. **Update samconfig.toml with your values**:
-   Open `samconfig.toml` and replace the following placeholders:
-   - `your-app-name-backend` → Your application name (e.g., `my-awesome-app-backend`)
-   - `your-app-name` → Your S3 prefix (e.g., `my-awesome-app`)
-   - `your-aws-region` → Your AWS region (e.g., `us-east-1`, `ap-south-1`)
-   - `your-aws-profile` → Your AWS CLI profile name (e.g., `default`)
-   - `YOUR_SUPABASE_URL` → Your Supabase project URL
-   - `YOUR_SUPABASE_ANON_KEY` → Your Supabase anonymous key
-   - `YOUR_SUPABASE_SERVICE_ROLE_KEY` → Your Supabase service role key
-   - `YOUR_DATABASE_URL` → Your Supabase database connection string
-   - `YOUR_JWT_SECRET_KEY` → Generate a secure JWT secret key
-   - `YOUR_STORAGE_BUCKET` → Your Supabase storage bucket name
-
-```bash
+# Install dependencies
 pip install -r requirements.txt
 ```
 
-### 3. Supabase Setup
+### 2. Database Setup (Managed PostgreSQL)
 
-1. **Create a Supabase Project**:
-   - Go to [supabase.com](https://supabase.com)
-   - Create a new project
-   - Note down your Project URL and API Keys
+**Option A: NeonDB (Recommended - Free Tier)**
+1. Go to [neon.tech](https://neon.tech) and sign up
+2. Create a new project
+3. Copy the connection string (already includes `?sslmode=require`)
+4. Replace `postgresql://` with `postgresql+asyncpg://` in your `.env`
 
-2. **Configure Authentication**:
-   - Go to Authentication > Settings
-   - Configure your auth providers (email, OAuth, etc.)
-   - Set up email templates if needed
+**Option B: Other Managed PostgreSQL**
+- Supabase: [supabase.com](https://supabase.com) - Free tier available
+- Railway: [railway.app](https://railway.app) - Free tier available
+- ElephantSQL: [elephantsql.com](https://elephantsql.com) - Free tier available
 
-3. **Set up Storage (Optional)**:
-   - Go to Storage
-   - Create a bucket named `your-storage-bucket` (or your preferred name)
-   - Configure bucket policies for public/private access
-
-4. **Database Setup**:
-   - You can use Supabase's built-in PostgreSQL
-   - Or connect to your own PostgreSQL instance
-   - Get the connection string from Settings > Database
-
-### 4. Environment Configuration
-
-Create a `.env` file in the project directory:
-
-```env
-# Supabase Configuration
-SUPABASE_URL=https://your-project-id.supabase.co
-SUPABASE_ANON_KEY=your-anon-key-here
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key-here
-
-# Database Configuration
-DATABASE_URL=postgresql+asyncpg://postgres:password@host:port/database_name
-
-# JWT Configuration
-JWT_SECRET_KEY=your-super-secret-jwt-key-here
-
-# Storage Configuration
-SUPABASE_STORAGE_BUCKET=your-storage-bucket
-
-# Environment
-ENVIRONMENT=dev
-AWS_REGION=your-aws-region
+**Connection String Format:**
+```
+postgresql+asyncpg://username:password@host:port/database?sslmode=require
 ```
 
-### 5. Database Migrations
+### 3. WorkOS Setup
 
-Initialize and run the database migrations:
+1. **Create WorkOS Account**:
+   - Go to [workos.com](https://workos.com)
+   - Sign up for free account (1M MAU free)
+   - Create a new project
+
+2. **Configure User Management**:
+   - Navigate to **User Management** section
+   - Enable **Email + Password** authentication
+   - **DISABLE Email Verification** ⚠️ (to stay on free tier)
+   - Set **Redirect URI**: `http://localhost:3000/callback` (for frontend)
+
+3. **Get API Credentials**:
+   - Go to **API Keys** section
+   - Copy your **API Key** (starts with `sk_`)
+   - Copy your **Client ID**
+   - Generate a **Webhook Secret**
+
+### 4. AWS S3 + CloudFront Setup
+
+1. **Create S3 Bucket**:
+```powershell
+# Configure AWS CLI
+aws configure
+# Enter: Access Key ID, Secret Access Key, Region (ap-south-1), Output format (json)
+
+# Create bucket
+aws s3 mb s3://englishscholars-images --region ap-south-1
+
+# Apply CORS configuration (see s3-cors.json)
+aws s3api put-bucket-cors --bucket englishscholars-images --cors-configuration file://s3-cors.json
+```
+
+2. **Create CloudFront Distribution**:
+   - Go to AWS Console → CloudFront
+   - Create Distribution
+   - Origin: Select your S3 bucket
+   - Origin Access: Origin Access Control (create new)
+   - Viewer Protocol: Redirect HTTP to HTTPS
+   - Copy CloudFront domain (e.g., `d1234abcd.cloudfront.net`)
+
+### 5. Environment Configuration
+
+Create a `.env` file based on `.env.example`:
 
 ```powershell
-# Initialize Alembic (if not already done)
-alembic init migrations
+# Copy example file
+Copy-Item .env.example .env
 
-# Important: Use the provided env.py file
-# Move the provided env.py file to the migrations folder (it's pre-configured for this boilerplate)
-Move-Item env.py migrations/env.py
-
-# Create initial migration
-alembic revision --autogenerate -m "Initial migration"
-
-# Run migrations
-alembic upgrade head
+# Edit .env and fill in your values
 ```
 
-**Note**: The provided `env.py` file is already configured to work with this boilerplate's async database setup and will automatically handle the conversion between async and sync database connections for Alembic.
+**Required values:**
+- `WORKOS_API_KEY` - From WorkOS dashboard
+- `WORKOS_CLIENT_ID` - From WorkOS dashboard
+- `WORKOS_WEBHOOK_SECRET` - From WorkOS dashboard
+- `JWT_SECRET_KEY` - Generate with: `openssl rand -hex 32`
+- `DATABASE_URL` - Your PostgreSQL connection string
+- `S3_BUCKET_NAME` - Your S3 bucket name
+- `CLOUDFRONT_DOMAIN` - Your CloudFront distribution domain
 
-### 6. Local Development
+### 6. Database Migrations
+
+Run Alembic migrations to create database tables:
+
+```powershell
+# Run migrations (creates users table)
+alembic upgrade head
+
+# Verify tables created
+psql postgresql://saaz_user:saaz_password@localhost:5432/saaz_db -c "\dt"
+```
+
+### 7. Local Development
 
 Run the development server:
 
-```bash
+```powershell
+# Make sure virtual environment is activated
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 Access the API documentation at: `http://localhost:8000/docs`
 
+### 8. Create Test User in WorkOS
+
+1. Go to WorkOS Dashboard → User Management → Users
+2. Click "Create User"
+3. Enter email: `test@example.com`
+4. Set password: `Test123456!` (meets strong password requirements)
+5. Save
+
+### 9. Test Authentication
+
+```powershell
+# Test login endpoint
+curl -X POST http://localhost:8000/auth/v1/login `
+  -H "Content-Type: application/json" `
+  -d '{\"email\":\"test@example.com\",\"password\":\"Test123456!\"}'
+
+# Expected response:
+# {
+#   "data": {
+#     "access_token": "eyJ0eXAiOiJKV1QiLCJhbGc...",
+#     "expires_in": 3600
+#   }
+# }
+
+# Test protected endpoint
+curl -X GET http://localhost:8000/users/profile/me `
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN_HERE"
+```
+
 ## 📁 Project Structure
 
 ```
-fastapi-supabase-boilerplate/
-├── main.py                 # FastAPI application entry point
-├── config.py              # Configuration and database setup
-├── models.py              # SQLAlchemy models
-├── requirements.txt       # Python dependencies
-├── alembic.ini            # Alembic configuration
-├── template.yaml          # AWS SAM template
-├── samconfig.txt          # Template for SAM configuration (rename to .toml)
-├── README.md              # This file
-├── routers/               # API route modules
-│   ├── __init__.py
-│   └── auth/              # Authentication routes
-│       ├── __init__.py
-│       ├── auth.py        # Auth endpoints
-│       ├── helpers.py     # Auth helper functions
-│       └── schemas.py     # Pydantic schemas
-├── migrations/            # Alembic migration files (created after alembic init)
-│   ├── env.py
-│   ├── script.py.mako
-│   └── versions/          # Migration version files
-└── utils/                 # Utility modules
-    └── util.py
+EnglishScholars/
+├── main.py                     # FastAPI application entry point
+├── lambda_function.py          # AWS Lambda handler
+├── config.py                   # Configuration management
+├── database.py                 # Database connection setup
+├── models.py                   # SQLAlchemy models (User)
+├── requirements.txt            # Python dependencies
+├── Dockerfile                  # Docker configuration
+├── template.yaml               # AWS SAM template
+├── samconfig.toml              # SAM configuration
+├── .env.example                # Environment variables template
+├── s3-cors.json                # S3 CORS configuration
+├── core/                       # Core application modules
+│   ├── users/
+│   │   ├── auth/               # Authentication logic
+│   │   │   ├── router.py       # Auth endpoints
+│   │   │   ├── schemas.py      # Auth request/response models
+│   │   │   └── service.py      # WorkOS integration
+│   │   └── profile/            # User profile management
+│   │       ├── router.py       # Profile endpoints
+│   │       ├── schemas.py      # Profile models
+│   │       ├── service.py      # Profile business logic
+│   │       └── helpers.py      # Profile utilities
+│   ├── admin/
+│   │   └── profile/            # Admin profile management
+│   └── webhooks/
+│       └── workos/             # WorkOS webhook handler
+├── dependencies/               # FastAPI dependencies
+│   ├── auth.py                 # JWT authentication dependency
+│   └── rbac.py                 # Role-based access control
+├── utils/                      # Utility modules
+│   └── s3.py                   # S3 presigned URL generation
+└── migrations/                 # Alembic database migrations
+    ├── env.py
+    ├── versions/
+    │   └── 4864e4181227_init.py
+    └── ...
 ```
 
 ## 🔐 Authentication Flow
 
-### User Registration
-```python
-POST /auth/register
+### User Login (WorkOS Password Authentication)
+```bash
+POST /auth/v1/login
+Content-Type: application/json
+
 {
   "email": "user@example.com",
-  "password": "securepassword",
-  "username": "username",
-  "full_name": "Full Name"
+  "password": "SecurePass123!"
+}
+
+# Response:
+{
+  "data": {
+    "access_token": "eyJ0eXAiOiJKV1QiLCJhbGc...",
+    "token_type": "Bearer",
+    "expires_in": 3600
+  }
 }
 ```
 
-### User Login
-```python
-POST /auth/login
-{
-  "email": "user@example.com",
-  "password": "securepassword"
-}
-```
+**Password Requirements:**
+- Minimum 8 characters
+- At least one uppercase letter
+- At least one lowercase letter
+- At least one number
 
 ### Protected Routes
 Include the JWT token in the Authorization header:
@@ -196,171 +251,262 @@ Authorization: Bearer <your-jwt-token>
 
 ## 📝 API Endpoints
 
-### Authentication Routes (`/auth`)
+### Authentication (`/auth`)
+- `POST /auth/v1/login` - Login with email/password (no email verification)
 
-- `POST /auth/register` - User registration
-- `POST /auth/login` - User login
-- `POST /auth/logout` - User logout
-- `POST /auth/refresh-token` - Refresh JWT token
-- `POST /auth/forgot-password` - Request password reset
-- `POST /auth/reset-password` - Reset password
+### User Profile (`/users/profile`)
+- `GET /users/profile/me` - Get current user profile
+- `PATCH /users/profile/me` - Update current user profile
+- `POST /users/profile/me/image/upload` - Get presigned URL for image upload
+- `DELETE /users/profile/me/image` - Delete profile image
+
+### Admin Profile (`/admin/profile`)
+- `GET /admin/profile/{user_id}` - Get user profile (admin only)
+- `PATCH /admin/profile/{user_id}` - Update user profile (admin only)
+
+### Webhooks (`/webhooks`)
+- `POST /webhooks/workos` - WorkOS webhook handler (user sync)
 
 ## 🗃️ Database Models
 
-### UserProfile Model
+### User Model
 ```python
-class UserProfile(Base):
-    __tablename__ = "user_profiles"
+class User(Base):
+    __tablename__ = "users"
     
-    id = Column(String, primary_key=True)  # Supabase Auth user ID
-    email = Column(String, unique=True, index=True, nullable=False)
-    username = Column(String, unique=True, index=True, nullable=False)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    workos_id = Column(String, unique=True, nullable=False, index=True)
+    email = Column(String, unique=True, nullable=False, index=True)
+    role = Column(String, default="user")  # user, admin
     full_name = Column(String, nullable=True)
-    bio = Column(Text, nullable=True)
     profile_image_url = Column(String, nullable=True)
+    is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 ```
 
-## 📦 Deployment
+**Note:** User authentication is handled by WorkOS. The local User model stores profile data and syncs with WorkOS via webhooks.
 
-### AWS Lambda Deployment with Docker Integration
+## 📦 AWS Lambda Deployment
 
-**Important**: Make sure you've completed the samconfig setup from Step 1 before deploying!
+### Prerequisites
+- AWS CLI configured
+- SAM CLI installed
+- Docker Desktop running (for building Lambda layers)
 
-1. **Configure AWS CLI**:
+### Deployment Steps
+
+1. **Update samconfig.toml**:
+   - Set your stack name
+   - Set your S3 bucket for SAM artifacts
+   - Set AWS region
+   - Add environment variables
+
+2. **Build and Deploy**:
 ```powershell
-aws configure
-```
-
-2. **Ensure samconfig.toml is properly configured**:
-   - Verify you've renamed `samconfig.txt` to `samconfig.toml`
-   - Double-check all placeholder values have been replaced
-   - Ensure your AWS credentials and region are correct
-
-3. **Build and Deploy with Docker Integration**:
-   
-   **For first-time deployment:**
-   ```powershell
-   # Build the application (Docker image will be built automatically)
-   sam build
-   
-   # Deploy with image repository resolution and your AWS profile
-   sam deploy --resolve-image-repos --profile your-aws-profile
-   ```
-   
-   **For subsequent deployments:**
-   ```powershell
-   # Build the application
-   sam build
-   
-   # Deploy using existing configuration
-   sam deploy --profile your-aws-profile
-   ```
-
-   **Note**: 
-   - SAM automatically builds the Docker image when you run `sam build`
-   - The `--resolve-image-repos` flag creates ECR repositories for your Docker images if they don't exist
-   - Replace `your-aws-profile` with your actual AWS CLI profile name
-
-4. **Local Testing with SAM and Docker**:
-```powershell
-# Build the application
+# Build the Lambda package
 sam build
 
-# Start local API Gateway with Docker container
+# Deploy to AWS
+sam deploy --guided
+
+# Or use existing configuration
+sam deploy
+```
+
+3. **Environment Variables in Lambda**:
+Make sure to set these in `template.yaml` or via AWS Console:
+- `WORKOS_API_KEY`
+- `WORKOS_CLIENT_ID`
+- `WORKOS_WEBHOOK_SECRET`
+- `JWT_SECRET_KEY`
+- `DATABASE_URL` (use RDS or managed PostgreSQL)
+- `S3_BUCKET_NAME`
+- `CLOUDFRONT_DOMAIN`
+- `AWS_REGION`
+
+4. **Database for Production**:
+   - Use AWS RDS for PostgreSQL
+   - Or use managed PostgreSQL (Neon, Supabase, etc.)
+   - Update `DATABASE_URL` in Lambda environment variables
+
+### Local Lambda Testing
+
+```powershell
+# Test Lambda function locally
+sam build
 sam local start-api
 
-# Test a specific function
-sam local invoke FastApiFunction
+# Access at http://localhost:3000
 ```
 
 ## 🔧 Configuration Details
 
-### SAM Configuration Security
-- **Never commit samconfig.toml**: This file contains sensitive credentials and is already in .gitignore
-- **Always rename samconfig.txt**: Remember to rename the template file to samconfig.toml after cloning
-- **Generate secure keys**: Use strong, randomly generated keys for JWT_SECRET_KEY
-- **Use environment-specific configurations**: Consider separate samconfig files for different environments
+### Environment Variables
+- **Never commit .env**: Contains sensitive credentials (already in .gitignore)
+- **Use .env.example**: Template for required environment variables
+- **Generate secure keys**: Use `openssl rand -hex 32` for JWT secrets
+- **Use IAM roles in production**: Don't hardcode AWS credentials
 
 ### Database Configuration
-- Uses SQLAlchemy with async support
-- Configured for pgbouncer compatibility
+- Uses SQLAlchemy with async support (asyncpg driver)
+- Configured for PostgreSQL
 - Automatic connection pooling and recycling
+- Alembic for database migrations
 
-### Supabase Integration
-- Lazy client initialization for Lambda compatibility
-- Separate admin client for elevated operations
-- Storage integration ready
+### WorkOS Configuration
+- Password authentication without email verification (free tier)
+- JWT tokens issued by your backend (not WorkOS)
+- Webhook integration for user synchronization
+- Strong password validation enforced
 
-### CORS Configuration
-- Configured for development and production
-- Allows all origins in development (configure for production)
+### S3 + CloudFront Setup
+- S3 for object storage
+- CloudFront for CDN delivery
+- Presigned URLs for secure uploads (900 seconds expiry)
+- CORS configured for web access
 
-## 🚀 Extending the Boilerplate
+### Security Features
+- JWT authentication with configurable expiry
+- Role-based access control (RBAC)
+- Strong password requirements (8+ chars, uppercase, lowercase, number)
+- API rate limiting (configure in API Gateway)
+
+## 🚀 Extending the Application
 
 ### Adding New Models
 1. Add model to `models.py`
-2. Create migration: `alembic revision --autogenerate -m "Description"`
+2. Create migration: `alembic revision --autogenerate -m "Add new model"`
 3. Run migration: `alembic upgrade head`
 
 ### Adding New Routes
-1. Create new router in `routers/` directory
+1. Create new router in `core/` directory
 2. Include router in `main.py`
-3. Add appropriate schemas in router's `schemas.py`
+3. Add schemas in router's `schemas.py`
+4. Implement business logic in `service.py`
 
-### File Upload Setup
-The boilerplate includes Supabase Storage configuration. To implement file uploads:
-1. Use the `get_supabase_storage()` function from `config.py`
-2. Create upload endpoints with proper authentication
-3. Store file URLs in database models
+### File Upload Pattern
+```python
+# 1. Client requests presigned URL
+POST /users/profile/me/image/upload
+Response: { "upload_url": "...", "image_url": "..." }
+
+# 2. Client uploads directly to S3
+PUT <upload_url> (binary data)
+
+# 3. Client confirms by updating profile
+PATCH /users/profile/me
+{ "profile_image_url": "<image_url>" }
+```
 
 ## 🔍 API Documentation
 
 Once running, access the interactive API documentation:
-- **Spotlight UI**: `/docs`
-- **Swagger UI**: `/apidocs`
-- **ReDoc**: `/redoc`
-- **OpenAPI JSON**: `/openapi.json`
+- **Swagger UI**: `http://localhost:8000/docs`
+- **ReDoc**: `http://localhost:8000/redoc`
+- **OpenAPI JSON**: `http://localhost:8000/openapi.json`
 
 ## 🐛 Troubleshooting
 
 ### Common Issues
 
-1. **Database Connection Issues**:
-   - Verify DATABASE_URL format
-   - Check firewall/security group settings
-   - Ensure database is accessible from your environment
+**1. Database Connection Error**
+```
+Error: could not connect to server: Connection refused
+```
+**Solution:**
+```powershell
+# Check if PostgreSQL is running
+docker ps
 
-2. **Supabase Authentication Issues**:
-   - Verify SUPABASE_URL and keys are correct
-   - Check Supabase project settings
-   - Ensure auth is enabled in Supabase dashboard
+# Start database if using Docker
+docker-compose up -d
 
-3. **Migration Issues**:
-   - Check database connection
-   - Verify Alembic configuration in `alembic.ini`
-   - Ensure proper environment variables are set
+# Or check Windows service if locally installed
+Get-Service postgresql*
+```
+
+**2. WorkOS Authentication Fails**
+```
+Error: Authentication provider is not configured
+```
+**Solution:**
+- Check `.env` file has correct `WORKOS_API_KEY` and `WORKOS_CLIENT_ID`
+- Verify credentials in WorkOS dashboard
+- Restart uvicorn server to reload environment variables
+
+**3. Alembic Migration Fails**
+```
+Error: Target database is not up to date
+```
+**Solution:**
+```powershell
+# Check current migration status
+alembic current
+
+# Run pending migrations
+alembic upgrade head
+
+# Or reset and rerun (CAUTION: deletes data)
+alembic downgrade base
+alembic upgrade head
+```
+
+**4. S3 Upload Fails**
+```
+Error: Unable to generate presigned URL
+```
+**Solution:**
+- Check AWS credentials: `aws configure list`
+- Verify `S3_BUCKET_NAME` in `.env` is correct
+- Ensure IAM user has S3 permissions: `s3:PutObject`, `s3:GetObject`
+- Test bucket access: `aws s3 ls s3://your-bucket-name`
+
+**5. Import Errors**
+```
+ModuleNotFoundError: No module named 'workos'
+```
+**Solution:**
+```powershell
+# Activate virtual environment
+venv\Scripts\activate
+
+# Reinstall requirements
+pip install -r requirements.txt
+```
 
 ### Environment Variables Checklist
-- [ ] Placed env.py into migrations folder/replaced with env.py in migrations
-- [ ] Renamed `samconfig.txt` to `samconfig.toml`
-- [ ] Updated all placeholders in `samconfig.toml`
-- [ ] SUPABASE_URL
-- [ ] SUPABASE_ANON_KEY
-- [ ] SUPABASE_SERVICE_ROLE_KEY
-- [ ] DATABASE_URL
-- [ ] JWT_SECRET_KEY
-- [ ] AWS region and profile configured
-- [ ] Created `.env` file for local development
+- [ ] Created `.env` file from `.env.example`
+- [ ] Set `WORKOS_API_KEY` from WorkOS dashboard
+- [ ] Set `WORKOS_CLIENT_ID` from WorkOS dashboard
+- [ ] Set `WORKOS_WEBHOOK_SECRET` from WorkOS dashboard
+- [ ] Generated `JWT_SECRET_KEY` with `openssl rand -hex 32`
+- [ ] Set `DATABASE_URL` (PostgreSQL connection string)
+- [ ] Set `S3_BUCKET_NAME` (your S3 bucket)
+- [ ] Set `CLOUDFRONT_DOMAIN` (CloudFront distribution)
+- [ ] Configured AWS CLI with `aws configure`
+- [ ] Disabled email verification in WorkOS dashboard
 
-## 📄 License
+## 📄 Tech Stack
 
-This project is open source and available under the [MIT License](LICENSE).
+- **Framework**: FastAPI 0.115.0
+- **Authentication**: WorkOS 4.7.0
+- **Database**: PostgreSQL + SQLAlchemy 2.0.36 + Alembic 1.13.3
+- **Storage**: AWS S3 + CloudFront (via boto3)
+- **Deployment**: AWS Lambda (via Mangum 0.18.0)
+- **Token Management**: PyJWT 2.9.0
+- **Async Driver**: asyncpg 0.30.0
 
 ## 📝 Notes
 
-- This boilerplate uses Supabase Auth for user management
-- The UserProfile model syncs with Supabase's auth.users table via the ID field
-- JWT tokens are handled by Supabase's GoTrue service
-- Ready for production deployment on AWS Lambda
+- **No email verification** to stay within WorkOS free tier (1M MAU)
+- **JWT tokens issued by backend** (not WorkOS) for flexibility
+- **WorkOS webhooks** sync user data from WorkOS to local database
+- **S3 presigned URLs** for secure client-side uploads
+- **CloudFront CDN** for fast image delivery worldwide
+- **Lambda-ready** with Mangum adapter for serverless deployment
+- **No Redis** - stateless JWT authentication only
+
+## 📄 License
+
+This project is open source and available under the MIT License.
